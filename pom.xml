@@ -751,7 +751,7 @@
             <dependency>
                 <groupId>io.hops.hadoop</groupId>
                 <artifactId>hadoop-apache</artifactId>
-                <version>3.4.3.4-EE-RC0</version>
+                <version>3.4.3.5-EE-RC0</version>
                 <exclusions>
                     <exclusion>
                         <groupId>org.lz4</groupId>
@@ -763,7 +763,7 @@
             <dependency>
                 <groupId>io.hops.hive</groupId>
                 <artifactId>hive-apache</artifactId>
-                <version>4.1.0.2.0</version>
+                <version>4.1.0.3.0</version>
                 <exclusions>
                     <exclusion>
                         <groupId>javax.annotation</groupId>
