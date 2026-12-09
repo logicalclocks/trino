@@ -139,12 +139,13 @@ public class TestGrantOnSchema
     @Test
     public void testGrantOnNonExistingSchema()
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThat(query(admin, format("GRANT SELECT ON SCHEMA missing_schema TO %s", randomUsername())))
-                .failure().hasMessageContaining("Schema 'local.missing_schema' does not exist");
+                .failure().hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThat(query(admin, format("GRANT CREATE ON SCHEMA missing_schema TO %s", randomUsername())))
-                .failure().hasMessageContaining("Schema 'local.missing_schema' does not exist");
+                .failure().hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThat(query(admin, format("GRANT ALL PRIVILEGES ON SCHEMA missing_schema TO %s", randomUsername())))
-                .failure().hasMessageContaining("Schema 'local.missing_schema' does not exist");
+                .failure().hasMessageContaining("Access Denied: Cannot grant privilege");
     }
 
     @Test

@@ -107,10 +107,11 @@ public class TestRevokeOnSchema
     @Test
     public void testRevokeOnNonExistingSchema()
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThatThrownBy(() -> queryRunner.execute(admin, format("REVOKE SELECT ON SCHEMA missing_schema FROM %s", userWithSelect.getUser())))
-                .hasMessageContaining("Schema 'local.missing_schema' does not exist");
+                .hasMessageContaining("Access Denied: Cannot revoke privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("REVOKE ALL PRIVILEGES ON SCHEMA missing_schema FROM %s", userWithAllPrivileges.getUser())))
-                .hasMessageContaining("Schema 'local.missing_schema' does not exist");
+                .hasMessageContaining("Access Denied: Cannot revoke privilege");
     }
 
     @Test

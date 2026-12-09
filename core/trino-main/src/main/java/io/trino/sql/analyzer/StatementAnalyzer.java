@@ -1980,7 +1980,8 @@ class StatementAnalyzer
             boolean unauthorized = false;
             for (CatalogSchemaFunctionName name : toPath(session, node.getName(), accessControl)) {
                 if (accessControl.filterCatalogs(session.toSecurityContext(), ImmutableSet.of(name.catalogName())).isEmpty()) {
-                    // resolved like a missing catalog, so the answer does not tell whether it exists
+                    // denied whether the catalog and function exist or not; a later catalog of the path still resolves
+                    unauthorized = true;
                     continue;
                 }
                 CatalogHandle catalogHandle = getRequiredCatalogHandle(metadata, session, node, name.catalogName());

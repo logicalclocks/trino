@@ -226,35 +226,37 @@ public class TestGrantOnTable
     @Test
     public void testGrantOnNonExistingSchema()
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT CREATE ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT SELECT ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT INSERT ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT UPDATE ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT DELETE ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT ALL PRIVILEGES ON TABLE missing_schema.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
     }
 
     @Test
     public void testGrantOnNonExistingTable()
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT CREATE ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT SELECT ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT INSERT ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT UPDATE ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT DELETE ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
         assertThatThrownBy(() -> queryRunner.execute(admin, format("GRANT ALL PRIVILEGES ON TABLE default.missing_table TO %s", randomUsername())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot grant privilege");
     }
 
     private static Session sessionOf(String username)

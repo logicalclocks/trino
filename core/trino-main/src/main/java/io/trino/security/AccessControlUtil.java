@@ -112,6 +112,13 @@ public final class AccessControlUtil
         }
     }
 
+    public static void checkCanSeeCatalogOr(AccessControl accessControl, SecurityContext context, String catalogName, Runnable permissionCheck)
+    {
+        if (accessControl.filterCatalogs(context, ImmutableSet.of(catalogName)).isEmpty()) {
+            permissionCheck.run();
+        }
+    }
+
     private static boolean canSeeTable(AccessControl accessControl, SecurityContext context, QualifiedObjectName name)
     {
         return !accessControl.filterTables(context, name.catalogName(), ImmutableSet.of(name.asSchemaTableName())).isEmpty();

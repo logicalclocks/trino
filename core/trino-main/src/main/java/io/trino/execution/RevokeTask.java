@@ -40,8 +40,8 @@ import static io.trino.metadata.MetadataUtil.createCatalogSchemaName;
 import static io.trino.metadata.MetadataUtil.createEntityKindAndName;
 import static io.trino.metadata.MetadataUtil.createPrincipal;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
-import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
-import static io.trino.security.AccessControlUtil.checkCanSeeTable;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchemaOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.TABLE_NOT_FOUND;
@@ -95,16 +95,14 @@ public class RevokeTask
         }
 
         CatalogSchemaName schemaName = createCatalogSchemaName(session, statement, Optional.of(statement.getGrantObject().getName()));
-        checkCanSeeSchema(accessControl, session.toSecurityContext(), schemaName);
+        checkCanSeeSchemaOr(accessControl, session.toSecurityContext(), schemaName, () -> checkCanRevoke(session, statement, schemaName));
 
         if (!metadata.schemaExists(session, schemaName)) {
             throw semanticException(SCHEMA_NOT_FOUND, statement, "Schema '%s' does not exist", schemaName);
         }
 
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
-        for (Privilege privilege : privileges) {
-            accessControl.checkCanRevokeSchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
-        }
+        checkCanRevoke(session, statement, schemaName);
 
         metadata.revokeSchemaPrivileges(session, schemaName, privileges, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
     }
@@ -112,7 +110,7 @@ public class RevokeTask
     private void executeRevokeOnTable(Session session, Revoke statement)
     {
         QualifiedObjectName tableName = createQualifiedObjectName(session, statement, statement.getGrantObject().getName());
-        checkCanSeeTable(accessControl, session.toSecurityContext(), tableName);
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), tableName, () -> checkCanRevoke(session, statement, tableName));
         Optional<Identifier> branch = statement.getGrantObject().getBranch();
 
         if (!metadata.isMaterializedView(session, tableName) && !metadata.isView(session, tableName)) {
@@ -127,12 +125,12 @@ public class RevokeTask
 
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
         if (branch.isEmpty()) {
-            privileges.forEach(privilege -> accessControl.checkCanRevokeTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor()));
+            checkCanRevoke(session, statement, tableName);
             metadata.revokeTablePrivileges(session, tableName, privileges, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
         }
         else {
             String branchName = branch.get().getValue();
-            privileges.forEach(privilege -> accessControl.checkCanRevokeTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branchName, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor()));
+            checkCanRevoke(session, statement, tableName);
             metadata.revokeTableBranchPrivileges(session, tableName, branchName, privileges, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
         }
     }
@@ -151,5 +149,25 @@ public class RevokeTask
         }
 
         metadata.revokeEntityPrivileges(session, entity, privileges, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
+    }
+
+    private void checkCanRevoke(Session session, Revoke statement, CatalogSchemaName schemaName)
+    {
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            accessControl.checkCanRevokeSchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
+        }
+    }
+
+    private void checkCanRevoke(Session session, Revoke statement, QualifiedObjectName tableName)
+    {
+        Optional<Identifier> branch = statement.getGrantObject().getBranch();
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            if (branch.isEmpty()) {
+                accessControl.checkCanRevokeTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
+            }
+            else {
+                accessControl.checkCanRevokeTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branch.get().getValue(), createPrincipal(statement.getGrantee()), statement.isGrantOptionFor());
+            }
+        }
     }
 }
