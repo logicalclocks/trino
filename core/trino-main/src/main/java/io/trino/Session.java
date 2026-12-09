@@ -58,6 +58,7 @@ import static com.google.common.base.MoreObjects.toStringHelper;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static io.trino.client.ProtocolHeaders.TRINO_HEADERS;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.NOT_FOUND;
 import static io.trino.sql.SqlPath.EMPTY_PATH;
@@ -357,6 +358,7 @@ public final class Session
             if (catalogProperties.isEmpty()) {
                 continue;
             }
+            checkCanSeeCatalog(accessControl, new SecurityContext(transactionId, identity, queryId, start), catalogName);
             CatalogHandle catalogHandle = transactionManager.getCatalogHandle(transactionId, catalogName)
                     .orElseThrow(() -> new TrinoException(CATALOG_NOT_FOUND, "Catalog '%s' not found".formatted(catalogName)));
 
@@ -368,6 +370,7 @@ public final class Session
         for (Entry<String, SelectedRole> entry : identity.getCatalogRoles().entrySet()) {
             String catalogName = entry.getKey();
             SelectedRole role = entry.getValue();
+            checkCanSeeCatalog(accessControl, new SecurityContext(transactionId, identity, queryId, start), catalogName);
             if (transactionManager.getCatalogHandle(transactionId, catalogName).isEmpty()) {
                 throw new TrinoException(CATALOG_NOT_FOUND, "Catalog '%s' not found".formatted(catalogName));
             }

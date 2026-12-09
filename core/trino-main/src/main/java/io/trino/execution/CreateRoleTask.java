@@ -31,6 +31,7 @@ import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.checkRoleExists;
 import static io.trino.metadata.MetadataUtil.createPrincipal;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.ROLE_ALREADY_EXISTS;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
 import static java.util.Locale.ENGLISH;
@@ -63,6 +64,7 @@ public class CreateRoleTask
             WarningCollector warningCollector)
     {
         Session session = stateMachine.getSession();
+        statement.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue()));
         Optional<String> catalog = processRoleCommandCatalog(metadata, session, statement, statement.getCatalog().map(Identifier::getValue));
         String role = statement.getName().getValue().toLowerCase(ENGLISH);
         Optional<TrinoPrincipal> grantor = statement.getGrantor().map(specification -> createPrincipal(session, specification));

@@ -33,6 +33,7 @@ import java.util.Set;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.ROLE_NOT_FOUND;
 import static io.trino.spi.security.AccessDeniedException.denySetRole;
 import static io.trino.spi.security.PrincipalType.USER;
@@ -67,6 +68,7 @@ public class SetRoleTask
             WarningCollector warningCollector)
     {
         Session session = stateMachine.getSession();
+        statement.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue()));
         Optional<String> catalog = processRoleCommandCatalog(metadata, session, statement, statement.getCatalog().map(Identifier::getValue));
         if (statement.getType() == SetRole.Type.ROLE) {
             String role = statement.getRole().map(c -> c.getValue().toLowerCase(ENGLISH)).orElseThrow();

@@ -327,6 +327,8 @@ import static io.trino.metadata.GlobalFunctionCatalog.isBuiltinFunctionName;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
 import static io.trino.metadata.TableVersion.toTableVersion;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.AMBIGUOUS_NAME;
 import static io.trino.spi.StandardErrorCode.AMBIGUOUS_RETURN_TYPE;
 import static io.trino.spi.StandardErrorCode.BRANCH_NOT_FOUND;
@@ -593,6 +595,7 @@ class StatementAnalyzer
         protected Scope visitInsert(Insert insert, Optional<Scope> scope)
         {
             QualifiedObjectName targetTable = createQualifiedObjectName(session, insert, insert.getTarget());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), targetTable);
 
             if (metadata.isMaterializedView(session, targetTable)) {
                 throw semanticException(NOT_SUPPORTED, insert, "Inserting into materialized views is not supported");
@@ -735,6 +738,7 @@ class StatementAnalyzer
         protected Scope visitRefreshMaterializedView(RefreshMaterializedView refreshMaterializedView, Optional<Scope> scope)
         {
             QualifiedObjectName name = createQualifiedObjectName(session, refreshMaterializedView, refreshMaterializedView.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), name);
             MaterializedViewDefinition view = metadata.getMaterializedView(session, name)
                     .orElseThrow(() -> semanticException(TABLE_NOT_FOUND, refreshMaterializedView, "Materialized view '%s' does not exist", name));
 
@@ -825,6 +829,7 @@ class StatementAnalyzer
         {
             Table table = node.getTable();
             QualifiedObjectName originalName = createQualifiedObjectName(session, table, table.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), originalName);
             if (metadata.isMaterializedView(session, originalName)) {
                 throw semanticException(NOT_SUPPORTED, node, "Deleting from materialized views is not supported");
             }
@@ -888,6 +893,7 @@ class StatementAnalyzer
         protected Scope visitAnalyze(Analyze node, Optional<Scope> scope)
         {
             QualifiedObjectName tableName = createQualifiedObjectName(session, node, node.getTableName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), tableName);
             if (metadata.isView(session, tableName)) {
                 throw semanticException(NOT_SUPPORTED, node, "Analyzing views is not supported");
             }
@@ -936,6 +942,7 @@ class StatementAnalyzer
         {
             // turn this into a query that has a new table writer node on top.
             QualifiedObjectName targetTable = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTableOr(accessControl, session.toSecurityContext(), targetTable, () -> accessControl.checkCanCreateTable(session.toSecurityContext(), targetTable, ImmutableMap.of()));
 
             Optional<TableHandle> targetTableHandle = metadata.getTableHandle(session, targetTable);
             if (targetTableHandle.isPresent() && node.getSaveMode() != REPLACE) {
@@ -1052,6 +1059,7 @@ class StatementAnalyzer
         protected Scope visitCreateView(CreateView node, Optional<Scope> scope)
         {
             QualifiedObjectName viewName = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), viewName);
 
             node.getQuery().getFunctions().stream().findFirst().ifPresent(function -> {
                 throw semanticException(NOT_SUPPORTED, function, "Views cannot contain inline functions");
@@ -1263,6 +1271,7 @@ class StatementAnalyzer
         {
             Table table = node.getTable();
             QualifiedObjectName originalName = createQualifiedObjectName(session, table, table.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), originalName);
             String procedureName = node.getProcedureName().getCanonicalValue();
 
             if (metadata.isMaterializedView(session, originalName)) {
@@ -1297,6 +1306,7 @@ class StatementAnalyzer
         {
             Table table = node.getTable();
             QualifiedObjectName materializedViewName = createQualifiedObjectName(session, table, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), materializedViewName);
             MaterializedViewDefinition materializedViewDefinition = metadata.getMaterializedView(session, materializedViewName)
                     .orElseThrow(() -> semanticException(TABLE_NOT_FOUND, table, "Materialized view '%s' does not exist", materializedViewName));
             String procedureName = node.getProcedureName().getCanonicalValue();
@@ -1521,6 +1531,7 @@ class StatementAnalyzer
         protected Scope visitCreateMaterializedView(CreateMaterializedView node, Optional<Scope> scope)
         {
             QualifiedObjectName viewName = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), viewName);
 
             if (node.isReplace() && node.isNotExists()) {
                 throw semanticException(NOT_SUPPORTED, node, "'CREATE OR REPLACE' and 'IF NOT EXISTS' clauses can not be used together");
@@ -1968,6 +1979,11 @@ class StatementAnalyzer
         {
             boolean unauthorized = false;
             for (CatalogSchemaFunctionName name : toPath(session, node.getName(), accessControl)) {
+                if (accessControl.filterCatalogs(session.toSecurityContext(), ImmutableSet.of(name.catalogName())).isEmpty()) {
+                    // denied whether the catalog and function exist or not; a later catalog of the path still resolves
+                    unauthorized = true;
+                    continue;
+                }
                 CatalogHandle catalogHandle = getRequiredCatalogHandle(metadata, session, node, name.catalogName());
                 Optional<ConnectorTableFunction> resolved = tableFunctionRegistry.resolve(catalogHandle, name.schemaFunctionName());
                 if (resolved.isPresent()) {
@@ -2402,6 +2418,7 @@ class StatementAnalyzer
 
             QualifiedObjectName name = createQualifiedObjectName(session, table, table.getName());
             analysis.setRelationName(table, QualifiedName.of(name.catalogName(), name.schemaName(), name.objectName()));
+            checkCanSeeTable(accessControl, session.toSecurityContext(), name);
 
             Optional<MaterializedViewDefinition> optionalMaterializedView = metadata.getMaterializedView(session, name);
             if (optionalMaterializedView.isPresent()) {
@@ -3893,6 +3910,7 @@ class StatementAnalyzer
         {
             Table table = update.getTable();
             QualifiedObjectName originalName = createQualifiedObjectName(session, table, table.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), originalName);
             if (metadata.isMaterializedView(session, originalName)) {
                 throw semanticException(NOT_SUPPORTED, update, "Updating materialized views is not supported");
             }
@@ -4041,6 +4059,7 @@ class StatementAnalyzer
             Relation relation = merge.getTarget();
             Table table = getMergeTargetTable(relation);
             QualifiedObjectName originalTableName = createQualifiedObjectName(session, table, table.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), originalTableName);
             if (metadata.isMaterializedView(session, originalTableName)) {
                 throw semanticException(NOT_SUPPORTED, merge, "Merging into materialized views is not supported");
             }

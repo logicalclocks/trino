@@ -40,6 +40,8 @@ import static io.trino.metadata.MetadataUtil.createCatalogSchemaName;
 import static io.trino.metadata.MetadataUtil.createEntityKindAndName;
 import static io.trino.metadata.MetadataUtil.createPrincipal;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchemaOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.TABLE_NOT_FOUND;
@@ -88,15 +90,14 @@ public class DenyTask
         }
 
         CatalogSchemaName schemaName = createCatalogSchemaName(session, statement, Optional.of(statement.getGrantObject().getName()));
+        checkCanSeeSchemaOr(accessControl, session.toSecurityContext(), schemaName, () -> checkCanDeny(session, statement, schemaName, accessControl));
 
         if (!metadata.schemaExists(session, schemaName)) {
             throw semanticException(SCHEMA_NOT_FOUND, statement, "Schema '%s' does not exist", schemaName);
         }
 
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
-        for (Privilege privilege : privileges) {
-            accessControl.checkCanDenySchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()));
-        }
+        checkCanDeny(session, statement, schemaName, accessControl);
 
         metadata.denySchemaPrivileges(session, schemaName, privileges, createPrincipal(statement.getGrantee()));
     }
@@ -104,6 +105,7 @@ public class DenyTask
     private static void executeDenyOnTable(Session session, Deny statement, Metadata metadata, AccessControl accessControl)
     {
         QualifiedObjectName tableName = createQualifiedObjectName(session, statement, statement.getGrantObject().getName());
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), tableName, () -> checkCanDeny(session, statement, tableName, accessControl));
         Optional<Identifier> branch = statement.getGrantObject().getBranch();
 
         if (!metadata.isMaterializedView(session, tableName) && !metadata.isView(session, tableName)) {
@@ -119,12 +121,12 @@ public class DenyTask
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
 
         if (branch.isEmpty()) {
-            privileges.forEach(privilege -> accessControl.checkCanDenyTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee())));
+            checkCanDeny(session, statement, tableName, accessControl);
             metadata.denyTablePrivileges(session, tableName, privileges, createPrincipal(statement.getGrantee()));
         }
         else {
             String branchName = branch.get().getValue();
-            privileges.forEach(privilege -> accessControl.checkCanDenyTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branchName, createPrincipal(statement.getGrantee())));
+            checkCanDeny(session, statement, tableName, accessControl);
             metadata.denyTableBranchPrivileges(session, tableName, branchName, privileges, createPrincipal(statement.getGrantee()));
         }
     }
@@ -143,5 +145,25 @@ public class DenyTask
         }
 
         metadata.denyEntityPrivileges(session, entity, privileges, createPrincipal(statement.getGrantee()));
+    }
+
+    private static void checkCanDeny(Session session, Deny statement, CatalogSchemaName schemaName, AccessControl accessControl)
+    {
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            accessControl.checkCanDenySchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()));
+        }
+    }
+
+    private static void checkCanDeny(Session session, Deny statement, QualifiedObjectName tableName, AccessControl accessControl)
+    {
+        Optional<Identifier> branch = statement.getGrantObject().getBranch();
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            if (branch.isEmpty()) {
+                accessControl.checkCanDenyTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee()));
+            }
+            else {
+                accessControl.checkCanDenyTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branch.get().getValue(), createPrincipal(statement.getGrantee()));
+            }
+        }
     }
 }

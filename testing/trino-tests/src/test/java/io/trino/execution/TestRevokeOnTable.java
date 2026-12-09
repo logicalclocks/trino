@@ -148,8 +148,9 @@ public class TestRevokeOnTable
 
     private void testRevokeOnNonExistingSchema(String privilege, Session user)
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThatThrownBy(() -> queryRunner.execute(admin, format("REVOKE %s ON TABLE missing_schema.missing_table FROM %s", privilege, user.getUser())))
-                .hasMessageContaining("Table 'local.missing_schema.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot revoke privilege");
     }
 
     @Test
@@ -166,8 +167,9 @@ public class TestRevokeOnTable
 
     private void testRevokeOnNonExistingTable(String privilege, Session user)
     {
+        // A name the caller cannot see answers the permission's denial before any lookup, whether it exists or not
         assertThatThrownBy(() -> queryRunner.execute(admin, format("REVOKE %s ON TABLE default.missing_table FROM %s", privilege, user.getUser())))
-                .hasMessageContaining("Table 'local.default.missing_table' does not exist");
+                .hasMessageContaining("Access Denied: Cannot revoke privilege");
     }
 
     @Test

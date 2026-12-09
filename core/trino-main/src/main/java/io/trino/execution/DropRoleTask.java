@@ -29,6 +29,7 @@ import java.util.Optional;
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.checkRoleExists;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static java.util.Locale.ENGLISH;
 import static java.util.Objects.requireNonNull;
 
@@ -59,6 +60,7 @@ public class DropRoleTask
             WarningCollector warningCollector)
     {
         Session session = stateMachine.getSession();
+        statement.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue()));
         Optional<String> catalog = processRoleCommandCatalog(metadata, session, statement, statement.getCatalog().map(Identifier::getValue));
         String role = statement.getName().getValue().toLowerCase(ENGLISH);
         if (statement.isExists() && !metadata.roleExists(session, role, catalog)) {

@@ -30,6 +30,8 @@ import io.trino.sql.tree.Use;
 import java.util.List;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.MISSING_CATALOG_NAME;
 import static io.trino.spi.StandardErrorCode.NOT_FOUND;
@@ -72,6 +74,7 @@ public class UseTask
                         semanticException(MISSING_CATALOG_NAME, statement, "Catalog must be specified when session catalog is not set")));
 
         SecurityContext securityContext = session.toSecurityContext();
+        checkCanSeeCatalog(accessControl, securityContext, catalog);
         if (metadata.getCatalogHandle(session, catalog).isEmpty()) {
             throw new TrinoException(CATALOG_NOT_FOUND, "Catalog '%s' not found".formatted(catalog));
         }
@@ -82,6 +85,7 @@ public class UseTask
         String schema = statement.getSchema().getValue().toLowerCase(ENGLISH);
 
         CatalogSchemaName name = new CatalogSchemaName(catalog, schema);
+        checkCanSeeSchema(accessControl, securityContext, name);
         if (!metadata.schemaExists(session, name)) {
             throw new TrinoException(NOT_FOUND, "Schema does not exist: " + name);
         }

@@ -127,7 +127,7 @@ public class TestResetSessionTask
                 Optional.empty(),
                 new NodeVersion("test"));
 
-        getFutureValue(new ResetSessionTask(metadata, sessionPropertyManager).execute(
+        getFutureValue(new ResetSessionTask(metadata, accessControl, sessionPropertyManager).execute(
                 new ResetSession(new NodeLocation(1, 1), QualifiedName.of(CATALOG_NAME, "baz")),
                 stateMachine,
                 emptyList(),

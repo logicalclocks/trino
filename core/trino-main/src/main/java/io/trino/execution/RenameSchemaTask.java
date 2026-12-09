@@ -28,6 +28,8 @@ import java.util.Optional;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createCatalogSchemaName;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchemaOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
 import static io.trino.spi.StandardErrorCode.SCHEMA_ALREADY_EXISTS;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_FOUND;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
@@ -61,7 +63,9 @@ public class RenameSchemaTask
     {
         Session session = stateMachine.getSession();
         CatalogSchemaName source = createCatalogSchemaName(session, statement, Optional.of(statement.getSource()));
+        checkCanSeeSchema(accessControl, session.toSecurityContext(), source);
         CatalogSchemaName target = new CatalogSchemaName(source.getCatalogName(), statement.getTarget().getValue());
+        checkCanSeeSchemaOr(accessControl, session.toSecurityContext(), target, () -> accessControl.checkCanRenameSchema(session.toSecurityContext(), source, target.getSchemaName()));
 
         if (!metadata.schemaExists(session, source)) {
             throw semanticException(SCHEMA_NOT_FOUND, statement, "Schema '%s' does not exist", source);

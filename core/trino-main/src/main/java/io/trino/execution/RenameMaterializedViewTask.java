@@ -28,6 +28,8 @@ import java.util.List;
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.createTargetQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.spi.StandardErrorCode.TABLE_ALREADY_EXISTS;
@@ -63,6 +65,7 @@ public class RenameMaterializedViewTask
     {
         Session session = stateMachine.getSession();
         QualifiedObjectName materializedViewName = createQualifiedObjectName(session, statement, statement.getSource());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), materializedViewName);
         if (!metadata.isMaterializedView(session, materializedViewName)) {
             if (metadata.isView(session, materializedViewName)) {
                 throw semanticException(
@@ -89,6 +92,7 @@ public class RenameMaterializedViewTask
         }
 
         QualifiedObjectName target = createTargetQualifiedObjectName(materializedViewName, statement.getTarget());
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), target, () -> accessControl.checkCanRenameMaterializedView(session.toSecurityContext(), materializedViewName, target));
         if (metadata.getCatalogHandle(session, target.catalogName()).isEmpty()) {
             throw semanticException(CATALOG_NOT_FOUND, statement, "Target catalog '%s' not found", target.catalogName());
         }

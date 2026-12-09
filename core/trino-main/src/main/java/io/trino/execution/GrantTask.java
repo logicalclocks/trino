@@ -40,6 +40,8 @@ import static io.trino.metadata.MetadataUtil.createCatalogSchemaName;
 import static io.trino.metadata.MetadataUtil.createEntityKindAndName;
 import static io.trino.metadata.MetadataUtil.createPrincipal;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchemaOr;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.TABLE_NOT_FOUND;
@@ -92,15 +94,14 @@ public class GrantTask
         }
 
         CatalogSchemaName schemaName = createCatalogSchemaName(session, statement, Optional.of(statement.getGrantObject().getName()));
+        checkCanSeeSchemaOr(accessControl, session.toSecurityContext(), schemaName, () -> checkCanGrant(session, statement, schemaName));
 
         if (!metadata.schemaExists(session, schemaName)) {
             throw semanticException(SCHEMA_NOT_FOUND, statement, "Schema '%s' does not exist", schemaName);
         }
 
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
-        for (Privilege privilege : privileges) {
-            accessControl.checkCanGrantSchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
-        }
+        checkCanGrant(session, statement, schemaName);
 
         metadata.grantSchemaPrivileges(session, schemaName, privileges, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
     }
@@ -108,6 +109,7 @@ public class GrantTask
     private void executeGrantOnTable(Session session, Grant statement)
     {
         QualifiedObjectName tableName = createQualifiedObjectName(session, statement, statement.getGrantObject().getName());
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), tableName, () -> checkCanGrant(session, statement, tableName));
         Optional<Identifier> branch = statement.getGrantObject().getBranch();
 
         if (!metadata.isMaterializedView(session, tableName) && !metadata.isView(session, tableName)) {
@@ -123,12 +125,12 @@ public class GrantTask
         Set<Privilege> privileges = parseStatementPrivileges(statement, statement.getPrivileges());
 
         if (branch.isEmpty()) {
-            privileges.forEach(privilege -> accessControl.checkCanGrantTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee()), statement.isWithGrantOption()));
+            checkCanGrant(session, statement, tableName);
             metadata.grantTablePrivileges(session, tableName, privileges, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
         }
         else {
             String branchName = branch.get().getValue();
-            privileges.forEach(privilege -> accessControl.checkCanGrantTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branchName, createPrincipal(statement.getGrantee()), statement.isWithGrantOption()));
+            checkCanGrant(session, statement, tableName);
             metadata.grantTableBranchPrivileges(session, tableName, branchName, privileges, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
         }
     }
@@ -147,5 +149,25 @@ public class GrantTask
         }
 
         metadata.grantEntityPrivileges(session, entity, privileges, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
+    }
+
+    private void checkCanGrant(Session session, Grant statement, CatalogSchemaName schemaName)
+    {
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            accessControl.checkCanGrantSchemaPrivilege(session.toSecurityContext(), privilege, schemaName, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
+        }
+    }
+
+    private void checkCanGrant(Session session, Grant statement, QualifiedObjectName tableName)
+    {
+        Optional<Identifier> branch = statement.getGrantObject().getBranch();
+        for (Privilege privilege : parseStatementPrivileges(statement, statement.getPrivileges())) {
+            if (branch.isEmpty()) {
+                accessControl.checkCanGrantTablePrivilege(session.toSecurityContext(), privilege, tableName, createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
+            }
+            else {
+                accessControl.checkCanGrantTableBranchPrivilege(session.toSecurityContext(), privilege, tableName, branch.get().getValue(), createPrincipal(statement.getGrantee()), statement.isWithGrantOption());
+            }
+        }
     }
 }

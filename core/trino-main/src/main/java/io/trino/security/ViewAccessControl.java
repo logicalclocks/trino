@@ -54,6 +54,24 @@ public class ViewAccessControl
     }
 
     @Override
+    public Set<String> filterCatalogs(SecurityContext context, Set<String> catalogs)
+    {
+        return delegate.filterCatalogs(context, catalogs);
+    }
+
+    @Override
+    public Set<String> filterSchemas(SecurityContext context, String catalogName, Set<String> schemaNames)
+    {
+        return delegate.filterSchemas(context, catalogName, schemaNames);
+    }
+
+    @Override
+    public Set<SchemaTableName> filterTables(SecurityContext context, String catalogName, Set<SchemaTableName> tableNames)
+    {
+        return delegate.filterTables(context, catalogName, tableNames);
+    }
+
+    @Override
     public Map<SchemaTableName, Set<String>> filterColumns(SecurityContext context, String catalogName, Map<SchemaTableName, Set<String>> tableColumns)
     {
         return delegate.filterColumns(context, catalogName, tableColumns);
