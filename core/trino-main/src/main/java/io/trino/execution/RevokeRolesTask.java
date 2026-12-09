@@ -36,6 +36,7 @@ import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.checkRoleExists;
 import static io.trino.metadata.MetadataUtil.createPrincipal;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.security.PrincipalType.ROLE;
 import static java.util.Objects.requireNonNull;
 
@@ -73,6 +74,7 @@ public class RevokeRolesTask
                 .collect(toImmutableSet());
         boolean adminOption = statement.isAdminOption();
         Optional<TrinoPrincipal> grantor = statement.getGrantor().map(specification -> createPrincipal(session, specification));
+        statement.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue()));
         Optional<String> catalog = processRoleCommandCatalog(metadata, session, statement, statement.getCatalog().map(Identifier::getValue));
 
         Set<String> specifiedRoles = new LinkedHashSet<>();

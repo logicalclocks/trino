@@ -13,8 +13,12 @@
  */
 package io.trino.security;
 
+import com.google.common.collect.ImmutableSet;
 import io.trino.SessionRepresentation;
+import io.trino.metadata.QualifiedObjectName;
 import io.trino.server.BasicQueryInfo;
+import io.trino.spi.connector.CatalogSchemaName;
+import io.trino.spi.security.AccessDeniedException;
 import io.trino.spi.security.Identity;
 
 import java.util.Collection;
@@ -58,5 +62,33 @@ public final class AccessControlUtil
             return;
         }
         accessControl.checkCanKillQueryOwnedBy(identity, queryOwner);
+    }
+
+    /**
+     * Denies a name the identity cannot see before anything resolves it. The lookups that follow
+     * (table handle, view, schema and catalog existence) answer differently for an object that
+     * exists and one that does not, and some read the object's storage as the caller, so running
+     * them first tells a caller with no access whether the object exists. A visible name goes on
+     * to the usual lookup and the statement's own access check.
+     */
+    public static void checkCanSeeTable(AccessControl accessControl, SecurityContext context, QualifiedObjectName name)
+    {
+        if (accessControl.filterTables(context, name.catalogName(), ImmutableSet.of(name.asSchemaTableName())).isEmpty()) {
+            throw new AccessDeniedException("Cannot access table " + name);
+        }
+    }
+
+    public static void checkCanSeeSchema(AccessControl accessControl, SecurityContext context, CatalogSchemaName name)
+    {
+        if (accessControl.filterSchemas(context, name.getCatalogName(), ImmutableSet.of(name.getSchemaName())).isEmpty()) {
+            throw new AccessDeniedException("Cannot access schema " + name);
+        }
+    }
+
+    public static void checkCanSeeCatalog(AccessControl accessControl, SecurityContext context, String catalogName)
+    {
+        if (accessControl.filterCatalogs(context, ImmutableSet.of(catalogName)).isEmpty()) {
+            throw new AccessDeniedException("Cannot access catalog " + catalogName);
+        }
     }
 }

@@ -128,6 +128,8 @@ import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
 import static io.trino.metadata.PropertyUtil.toSqlProperties;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.INVALID_COLUMN_PROPERTY;
 import static io.trino.spi.StandardErrorCode.INVALID_DEFAULT_COLUMN_VALUE;
@@ -291,6 +293,7 @@ public final class ShowQueriesRewrite
             Optional<QualifiedName> tableName = showGrants.getGrantObject().map(GrantObject::getName);
             if (tableName.isPresent()) {
                 QualifiedObjectName qualifiedTableName = createQualifiedObjectName(session, showGrants, tableName.get());
+                checkCanSeeTable(accessControl, session.toSecurityContext(), qualifiedTableName);
                 if (!metadata.isView(session, qualifiedTableName)) {
                     RedirectionAwareTableHandle redirection = metadata.getRedirectionAwareTableHandle(session, qualifiedTableName);
                     if (redirection.tableHandle().isEmpty()) {
@@ -447,6 +450,7 @@ public final class ShowQueriesRewrite
         protected Node visitShowColumns(ShowColumns showColumns, Void context)
         {
             QualifiedObjectName tableName = createQualifiedObjectName(session, showColumns, showColumns.getTable());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), tableName);
             getRequiredCatalogHandle(metadata, session, showColumns, tableName.catalogName());
             if (!metadata.schemaExists(session, new CatalogSchemaName(tableName.catalogName(), tableName.schemaName()))) {
                 throw semanticException(SCHEMA_NOT_FOUND, showColumns, "Schema '%s' does not exist", tableName.schemaName());
@@ -524,6 +528,7 @@ public final class ShowQueriesRewrite
         private Query showCreateMaterializedView(ShowCreate node)
         {
             QualifiedObjectName objectName = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), objectName);
             Optional<MaterializedViewDefinition> viewDefinition = metadata.getMaterializedView(session, objectName);
 
             if (viewDefinition.isEmpty()) {
@@ -576,6 +581,7 @@ public final class ShowQueriesRewrite
         private Query showCreateView(ShowCreate node)
         {
             QualifiedObjectName objectName = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), objectName);
 
             if (metadata.isMaterializedView(session, objectName)) {
                 throw semanticException(NOT_SUPPORTED, node, "Relation '%s' is a materialized view, not a view", objectName);
@@ -619,6 +625,7 @@ public final class ShowQueriesRewrite
         private Query showCreateTable(ShowCreate node)
         {
             QualifiedObjectName objectName = createQualifiedObjectName(session, node, node.getName());
+            checkCanSeeTable(accessControl, session.toSecurityContext(), objectName);
 
             if (metadata.isMaterializedView(session, objectName)) {
                 throw semanticException(NOT_SUPPORTED, node, "Relation '%s' is a materialized view, not a table", objectName);
@@ -683,6 +690,7 @@ public final class ShowQueriesRewrite
         private Query showCreateSchema(ShowCreate node)
         {
             CatalogSchemaName schemaName = createCatalogSchemaName(session, node, Optional.of(node.getName()));
+            checkCanSeeSchema(accessControl, session.toSecurityContext(), schemaName);
 
             if (!metadata.schemaExists(session, schemaName)) {
                 throw semanticException(SCHEMA_NOT_FOUND, node, "Schema '%s' does not exist", schemaName);

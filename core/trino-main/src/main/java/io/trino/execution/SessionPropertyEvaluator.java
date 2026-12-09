@@ -41,6 +41,7 @@ import static io.trino.SystemSessionProperties.TIME_ZONE_ID;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
 import static io.trino.metadata.SessionPropertyManager.evaluatePropertyValue;
 import static io.trino.metadata.SessionPropertyManager.serializeSessionProperty;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.INVALID_SESSION_PROPERTY;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
 import static java.lang.String.format;
@@ -76,6 +77,7 @@ public class SessionPropertyEvaluator
             String catalogName = nameParts.getFirst();
             String propertyName = nameParts.getLast();
 
+            checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalogName);
             CatalogHandle catalogHandle = getRequiredCatalogHandle(plannerContext.getMetadata(), session, expression, catalogName);
             PropertyMetadata<?> connectorPropertyMetadata = sessionPropertyManager.getConnectorSessionPropertyMetadata(catalogHandle, propertyName)
                     .orElseThrow(() -> semanticException(INVALID_SESSION_PROPERTY, expression, "Session property '%s' does not exist%s", name, suggest(name, sessionPropertyManager.getConnectionSessionPropertiesMetadata(catalogHandle))));

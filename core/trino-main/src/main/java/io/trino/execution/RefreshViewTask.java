@@ -44,6 +44,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.TABLE_NOT_FOUND;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
 import static java.util.Objects.requireNonNull;
@@ -88,6 +89,7 @@ public class RefreshViewTask
         Metadata metadata = plannerContext.getMetadata();
         Session session = stateMachine.getSession();
         QualifiedObjectName viewName = createQualifiedObjectName(session, refreshView, refreshView.getName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), viewName);
 
         ViewDefinition viewDefinition = metadata.getView(session, viewName)
                 .orElseThrow(() -> semanticException(TABLE_NOT_FOUND, refreshView, "View '%s' not found", viewName));

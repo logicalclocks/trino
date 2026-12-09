@@ -39,6 +39,7 @@ import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.execution.ParameterExtractor.bindParameters;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.BRANCH_ALREADY_EXISTS;
 import static io.trino.spi.StandardErrorCode.BRANCH_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
@@ -77,6 +78,7 @@ public class CreateBranchTask
         Session session = stateMachine.getSession();
 
         QualifiedObjectName table = createQualifiedObjectName(session, statement, statement.getTableName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), table);
         String branch = statement.getBranchName().getValue();
         Optional<String> fromBranch = statement.getFromBranch().map(Identifier::getValue);
 

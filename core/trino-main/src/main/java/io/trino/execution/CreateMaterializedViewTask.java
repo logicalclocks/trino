@@ -58,6 +58,7 @@ import static io.trino.execution.ParameterExtractor.bindParameters;
 import static io.trino.metadata.MaterializedViewDefinition.DEFAULT_WHEN_STALE_BEHAVIOR;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.spi.StandardErrorCode.TYPE_MISMATCH;
 import static io.trino.spi.connector.ConnectorCapabilities.MATERIALIZED_VIEW_GRACE_PERIOD;
@@ -116,6 +117,7 @@ public class CreateMaterializedViewTask
             PlanOptimizersStatsCollector planOptimizersStatsCollector)
     {
         QualifiedObjectName name = createQualifiedObjectName(session, statement, statement.getName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), name);
         Map<NodeRef<Parameter>, Expression> parameterLookup = bindParameters(statement, parameters);
 
         String sql = getFormattedSqlForStorage(statement.getQuery(), sqlParser);

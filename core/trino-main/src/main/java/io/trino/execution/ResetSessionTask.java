@@ -19,6 +19,7 @@ import io.trino.connector.CatalogHandle;
 import io.trino.execution.warnings.WarningCollector;
 import io.trino.metadata.Metadata;
 import io.trino.metadata.SessionPropertyManager;
+import io.trino.security.AccessControl;
 import io.trino.sql.tree.Expression;
 import io.trino.sql.tree.ResetSession;
 
@@ -26,6 +27,7 @@ import java.util.List;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.INVALID_SESSION_PROPERTY;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
 import static java.util.Objects.requireNonNull;
@@ -34,12 +36,14 @@ public class ResetSessionTask
         implements DataDefinitionTask<ResetSession>
 {
     private final Metadata metadata;
+    private final AccessControl accessControl;
     private final SessionPropertyManager sessionPropertyManager;
 
     @Inject
-    public ResetSessionTask(Metadata metadata, SessionPropertyManager sessionPropertyManager)
+    public ResetSessionTask(Metadata metadata, AccessControl accessControl, SessionPropertyManager sessionPropertyManager)
     {
         this.metadata = requireNonNull(metadata, "metadata is null");
+        this.accessControl = requireNonNull(accessControl, "accessControl is null");
         this.sessionPropertyManager = requireNonNull(sessionPropertyManager, "sessionPropertyManager is null");
     }
 
@@ -68,6 +72,7 @@ public class ResetSessionTask
             }
         }
         else {
+            checkCanSeeCatalog(accessControl, stateMachine.getSession().toSecurityContext(), parts.get(0));
             CatalogHandle catalogHandle = getRequiredCatalogHandle(metadata, stateMachine.getSession(), statement, parts.get(0));
             if (sessionPropertyManager.getConnectorSessionPropertyMetadata(catalogHandle, parts.get(1)).isEmpty()) {
                 throw semanticException(INVALID_SESSION_PROPERTY, statement, "Session property '%s' does not exist", statement.getName());

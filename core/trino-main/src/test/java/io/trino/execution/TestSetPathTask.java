@@ -133,7 +133,7 @@ public class TestSetPathTask
 
     private void executeSetPathTask(PathSpecification pathSpecification, QueryStateMachine stateMachine)
     {
-        getFutureValue(new SetPathTask(metadata).execute(
+        getFutureValue(new SetPathTask(metadata, accessControl).execute(
                 new SetPath(new NodeLocation(1, 1), pathSpecification),
                 stateMachine,
                 emptyList(),

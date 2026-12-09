@@ -19,6 +19,7 @@ import io.trino.Session;
 import io.trino.client.ClientCapabilities;
 import io.trino.execution.warnings.WarningCollector;
 import io.trino.metadata.Metadata;
+import io.trino.security.AccessControl;
 import io.trino.spi.TrinoException;
 import io.trino.sql.SqlPath;
 import io.trino.sql.SqlPathElement;
@@ -29,6 +30,7 @@ import java.util.List;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.spi.StandardErrorCode.MISSING_CATALOG_NAME;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
@@ -39,11 +41,13 @@ public class SetPathTask
         implements DataDefinitionTask<SetPath>
 {
     private final Metadata metadata;
+    private final AccessControl accessControl;
 
     @Inject
-    public SetPathTask(Metadata metadata)
+    public SetPathTask(Metadata metadata, AccessControl accessControl)
     {
         this.metadata = requireNonNull(metadata, "metadata is null");
+        this.accessControl = requireNonNull(accessControl, "accessControl is null");
     }
 
     @Override
@@ -74,6 +78,7 @@ public class SetPathTask
 
             element.getCatalog().ifPresent(catalog -> {
                 String catalogName = catalog.getValue().toLowerCase(ENGLISH);
+                checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalogName);
                 getRequiredCatalogHandle(metadata, session, statement, catalogName);
             });
         }

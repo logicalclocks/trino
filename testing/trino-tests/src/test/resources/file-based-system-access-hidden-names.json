@@ -1,0 +1,71 @@
+{
+    "catalogs": [
+        {
+            "user": "alice",
+            "catalog": "private_alice",
+            "allow": "all"
+        },
+        {
+            "catalog": "memory",
+            "allow": "all"
+        },
+        {
+            "catalog": "system",
+            "allow": "read-only"
+        }
+    ],
+    "schemas": [
+        {
+            "user": "(alice|bob|carol)",
+            "catalog": "memory",
+            "schema": "$1_fs",
+            "owner": true
+        },
+        {
+            "user": "alice",
+            "catalog": "private_alice",
+            "owner": true
+        }
+    ],
+    "tables": [
+        {
+            "catalog": "system",
+            "schema": "jdbc",
+            "privileges": [
+                "SELECT"
+            ]
+        },
+        {
+            "user": "bob",
+            "catalog": "memory",
+            "schema": "alice_fs",
+            "table": "shared_t",
+            "privileges": [
+                "SELECT"
+            ]
+        },
+        {
+            "user": "(alice|bob|carol)",
+            "catalog": "memory",
+            "schema": "$1_fs",
+            "privileges": [
+                "SELECT",
+                "INSERT",
+                "DELETE",
+                "UPDATE",
+                "OWNERSHIP"
+            ]
+        },
+        {
+            "user": "alice",
+            "catalog": "private_alice",
+            "privileges": [
+                "SELECT",
+                "INSERT",
+                "DELETE",
+                "UPDATE",
+                "OWNERSHIP"
+            ]
+        }
+    ]
+}

@@ -36,6 +36,7 @@ import java.util.Optional;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.COLUMN_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.MISSING_TABLE;
 import static io.trino.spi.StandardErrorCode.NOT_SUPPORTED;
@@ -93,6 +94,7 @@ public class CommentTask
     private void commentOnTable(Comment statement, Session session)
     {
         QualifiedObjectName originalTableName = createQualifiedObjectName(session, statement, statement.getName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), originalTableName);
         if (metadata.isMaterializedView(session, originalTableName)) {
             throw semanticException(
                     TABLE_NOT_FOUND,
@@ -122,6 +124,7 @@ public class CommentTask
     private void commentOnView(Comment statement, Session session)
     {
         QualifiedObjectName viewName = createQualifiedObjectName(session, statement, statement.getName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), viewName);
         if (!metadata.isView(session, viewName)) {
             String additionalInformation;
             if (metadata.getMaterializedView(session, viewName).isPresent()) {
@@ -143,6 +146,7 @@ public class CommentTask
     private void commentOnMaterializedView(Comment statement, Session session)
     {
         QualifiedObjectName viewName = createQualifiedObjectName(session, statement, statement.getName());
+        checkCanSeeTable(accessControl, session.toSecurityContext(), viewName);
         if (!metadata.isMaterializedView(session, viewName)) {
             String additionalInformation;
             if (metadata.isView(session, viewName)) {
@@ -167,6 +171,7 @@ public class CommentTask
                 .orElseThrow(() -> semanticException(MISSING_TABLE, statement, "Table must be specified"));
 
         QualifiedObjectName originalObjectName = createQualifiedObjectName(session, statement, prefix);
+        checkCanSeeTable(accessControl, session.toSecurityContext(), originalObjectName);
         Optional<ViewDefinition> view = metadata.getView(session, originalObjectName);
         if (view.isPresent()) {
             ViewDefinition viewDefinition = view.get();
