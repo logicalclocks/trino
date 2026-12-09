@@ -10,6 +10,10 @@
             "allow": "all"
         },
         {
+            "catalog": "mockcat",
+            "allow": "all"
+        },
+        {
             "catalog": "system",
             "allow": "read-only"
         }
@@ -24,6 +28,12 @@
         {
             "user": "alice",
             "catalog": "private_alice",
+            "owner": true
+        },
+        {
+            "user": "alice",
+            "catalog": "mockcat",
+            "schema": "alice_fs",
             "owner": true
         }
     ],
@@ -45,11 +55,30 @@
             ]
         },
         {
+            "user": "bob",
+            "catalog": "memory",
+            "schema": "alice_fs",
+            "table": "shared_v",
+            "privileges": [
+                "SELECT"
+            ]
+        },
+        {
+            "user": "bob",
+            "catalog": "mockcat",
+            "schema": "alice_fs",
+            "table": "mv",
+            "privileges": [
+                "SELECT"
+            ]
+        },
+        {
             "user": "(alice|bob|carol)",
             "catalog": "memory",
             "schema": "$1_fs",
             "privileges": [
                 "SELECT",
+                "GRANT_SELECT",
                 "INSERT",
                 "DELETE",
                 "UPDATE",
@@ -61,9 +90,20 @@
             "catalog": "private_alice",
             "privileges": [
                 "SELECT",
+                "GRANT_SELECT",
                 "INSERT",
                 "DELETE",
                 "UPDATE",
+                "OWNERSHIP"
+            ]
+        },
+        {
+            "user": "alice",
+            "catalog": "mockcat",
+            "schema": "alice_fs",
+            "privileges": [
+                "SELECT",
+                "GRANT_SELECT",
                 "OWNERSHIP"
             ]
         }

@@ -128,6 +128,7 @@ import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
 import static io.trino.metadata.MetadataUtil.processRoleCommandCatalog;
 import static io.trino.metadata.PropertyUtil.toSqlProperties;
+import static io.trino.security.AccessControlUtil.checkCanSeeCatalog;
 import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
 import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
@@ -346,6 +347,7 @@ public final class ShowQueriesRewrite
         @Override
         protected Node visitShowRoles(ShowRoles node, Void context)
         {
+            node.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue().toLowerCase(ENGLISH)));
             Optional<String> catalog = processRoleCommandCatalog(
                     metadata,
                     session,
@@ -372,6 +374,7 @@ public final class ShowQueriesRewrite
         @Override
         protected Node visitShowRoleGrants(ShowRoleGrants node, Void context)
         {
+            node.getCatalog().ifPresent(catalog -> checkCanSeeCatalog(accessControl, session.toSecurityContext(), catalog.getValue().toLowerCase(ENGLISH)));
             Optional<String> catalog = processRoleCommandCatalog(
                     metadata,
                     session,

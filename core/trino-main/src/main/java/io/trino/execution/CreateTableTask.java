@@ -69,6 +69,7 @@ import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.execution.ParameterExtractor.bindParameters;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.getRequiredCatalogHandle;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.ALREADY_EXISTS;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
@@ -137,7 +138,7 @@ public class CreateTableTask
 
         Map<NodeRef<Parameter>, Expression> parameterLookup = bindParameters(statement, parameters);
         QualifiedObjectName tableName = createQualifiedObjectName(session, statement, statement.getName());
-        checkCanSeeTable(accessControl, session.toSecurityContext(), tableName);
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), tableName, () -> accessControl.checkCanCreateTable(session.toSecurityContext(), tableName, ImmutableMap.of()));
         Optional<TableHandle> tableHandle;
         try {
             tableHandle = plannerContext.getMetadata().getTableHandle(session, tableName);

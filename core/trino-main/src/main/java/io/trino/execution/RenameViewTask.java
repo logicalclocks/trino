@@ -28,6 +28,7 @@ import java.util.List;
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.createTargetQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.GENERIC_USER_ERROR;
@@ -89,7 +90,7 @@ public class RenameViewTask
         }
 
         QualifiedObjectName target = createTargetQualifiedObjectName(viewName, statement.getTarget());
-        checkCanSeeTable(accessControl, session.toSecurityContext(), target);
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), target, () -> accessControl.checkCanRenameView(session.toSecurityContext(), viewName, target));
         if (metadata.getCatalogHandle(session, target.catalogName()).isEmpty()) {
             throw semanticException(CATALOG_NOT_FOUND, statement, "Target catalog '%s' not found", target.catalogName());
         }

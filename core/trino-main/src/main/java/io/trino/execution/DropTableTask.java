@@ -28,7 +28,7 @@ import java.util.List;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
-import static io.trino.security.AccessControlUtil.checkCanSeeTable;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.spi.StandardErrorCode.GENERIC_USER_ERROR;
 import static io.trino.spi.StandardErrorCode.TABLE_NOT_FOUND;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
@@ -62,7 +62,7 @@ public class DropTableTask
     {
         Session session = stateMachine.getSession();
         QualifiedObjectName originalTableName = createQualifiedObjectName(session, statement, statement.getTableName());
-        checkCanSeeTable(accessControl, session.toSecurityContext(), originalTableName);
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), originalTableName, () -> accessControl.checkCanDropTable(session.toSecurityContext(), originalTableName));
         if (metadata.isMaterializedView(session, originalTableName)) {
             throw semanticException(
                     GENERIC_USER_ERROR,

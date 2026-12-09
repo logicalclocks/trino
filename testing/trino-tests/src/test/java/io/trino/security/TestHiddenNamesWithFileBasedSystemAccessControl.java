@@ -13,21 +13,34 @@
  */
 package io.trino.security;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.trino.Session;
+import io.trino.connector.MockConnectorFactory;
+import io.trino.connector.MockConnectorPlugin;
 import io.trino.plugin.memory.MemoryPlugin;
+import io.trino.spi.connector.ConnectorMaterializedViewDefinition;
+import io.trino.spi.connector.MaterializedViewFreshness;
+import io.trino.spi.connector.SchemaTableName;
 import io.trino.spi.security.Identity;
+import io.trino.spi.security.SelectedRole;
 import io.trino.testing.AbstractTestQueryFramework;
 import io.trino.testing.DistributedQueryRunner;
 import io.trino.testing.QueryRunner;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static com.google.common.io.Resources.getResource;
 import static io.trino.plugin.base.security.FileBasedAccessControlConfig.SECURITY_CONFIG_FILE;
+import static io.trino.spi.connector.MaterializedViewFreshness.Freshness.STALE;
+import static io.trino.spi.security.SelectedRole.Type.ROLE;
+import static io.trino.spi.type.BigintType.BIGINT;
 import static io.trino.testing.TestingSession.testSessionBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -125,6 +138,22 @@ public class TestHiddenNamesWithFileBasedSystemAccessControl
                 .setSystemAccessControl("file", Map.of(SECURITY_CONFIG_FILE, rules))
                 .build();
         queryRunner.installPlugin(new MemoryPlugin());
+        SchemaTableName materializedView = new SchemaTableName("alice_fs", "mv");
+        queryRunner.installPlugin(new MockConnectorPlugin(MockConnectorFactory.builder()
+                .withGetMaterializedViews((_, _) -> ImmutableMap.of(materializedView, new ConnectorMaterializedViewDefinition(
+                        "SELECT id FROM memory.alice_fs.t",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        ImmutableList.of(new ConnectorMaterializedViewDefinition.Column("id", BIGINT.getTypeId(), Optional.empty())),
+                        Optional.of(Duration.ZERO),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("alice"),
+                        ImmutableList.of())))
+                .withGetMaterializedViewsFreshness((_, _) -> new MaterializedViewFreshness(STALE, Optional.empty()))
+                .build()));
+        queryRunner.createCatalog("mockcat", "mock", Map.of());
         queryRunner.createCatalog("memory", "memory", Map.of());
         queryRunner.createCatalog("private_alice", "memory", Map.of());
 
@@ -133,6 +162,7 @@ public class TestHiddenNamesWithFileBasedSystemAccessControl
         queryRunner.execute(ALICE, "INSERT INTO memory.alice_fs.t VALUES (1, 'a')");
         queryRunner.execute(ALICE, "CREATE TABLE memory.alice_fs.shared_t AS SELECT 7 id");
         queryRunner.execute(ALICE, "CREATE VIEW memory.alice_fs.v AS SELECT id FROM memory.alice_fs.t");
+        queryRunner.execute(ALICE, "CREATE VIEW memory.alice_fs.shared_v SECURITY DEFINER AS SELECT id FROM memory.alice_fs.t");
         queryRunner.execute(ALICE, "CREATE SCHEMA private_alice.s");
         queryRunner.execute(ALICE, "CREATE TABLE private_alice.s.t (id bigint)");
         queryRunner.execute(CAROL, "CREATE SCHEMA memory.carol_fs");
@@ -173,6 +203,34 @@ public class TestHiddenNamesWithFileBasedSystemAccessControl
         assertSameDenial("SHOW SCHEMAS FROM %s", "private_alice", "missing_catalog");
         assertSameDenial("SET PATH %s.s", "private_alice", "missing_catalog");
         assertSameDenial("DROP ROLE r IN %s", "private_alice", "missing_catalog");
+        assertSameDenial("SHOW ROLES FROM %s", "private_alice", "missing_catalog");
+        assertSameDenial("SHOW CURRENT ROLES FROM %s", "private_alice", "missing_catalog");
+        assertSameDenial("SHOW ROLE GRANTS FROM %s", "private_alice", "missing_catalog");
+    }
+
+    @Test
+    public void testCatalogExistenceIsHiddenFromSessionHeaders()
+    {
+        // X-Trino-Session <catalog>.<property> and X-Trino-Role <catalog>=ROLE{r} name a catalog on any query
+        assertSameSessionDenial(catalog -> testSessionBuilder()
+                .setCatalog(Optional.empty())
+                .setSchema(Optional.empty())
+                .setIdentity(Identity.ofUser("bob"))
+                .setCatalogSessionProperty(catalog, "some_property", "x")
+                .build());
+        assertSameSessionDenial(catalog -> testSessionBuilder()
+                .setCatalog(Optional.empty())
+                .setSchema(Optional.empty())
+                .setIdentity(Identity.forUser("bob").withConnectorRole(catalog, new SelectedRole(ROLE, Optional.of("r"))).build())
+                .build());
+    }
+
+    @Test
+    public void testViewsRunAsTheirOwnerForAVisibleReader()
+    {
+        // bob may read both; each reads alice's table with alice's rights, which bob cannot see
+        assertQuery(BOB, "SELECT id FROM memory.alice_fs.shared_v", "VALUES 1");
+        assertQuery(BOB, "SELECT id FROM mockcat.alice_fs.mv", "VALUES 1");
     }
 
     @Test
@@ -186,8 +244,11 @@ public class TestHiddenNamesWithFileBasedSystemAccessControl
         assertQueryFails(ALICE, "CREATE TABLE memory.alice_fs.t (id bigint)", ".*Table 'memory.alice_fs.t' already exists");
         assertQueryFails(ALICE, "SELECT * FROM private_alice.s.missing", "line 1:15: Table 'private_alice.s.missing' does not exist");
         assertQuery(ALICE, "SELECT id FROM memory.alice_fs.v", "VALUES 1");
-        assertQuery(BOB, "SELECT count(*) FROM memory.information_schema.tables WHERE table_schema = 'alice_fs'", "VALUES 1");
-        assertQuery(BOB, "SELECT table_name FROM system.jdbc.tables WHERE table_schem = 'alice_fs'", "VALUES 'shared_t'");
+        assertQuery(BOB, "SELECT table_name FROM memory.information_schema.tables WHERE table_schema = 'alice_fs'", "VALUES 'shared_t', 'shared_v'");
+        assertQuery(BOB, "SELECT table_name FROM system.jdbc.tables WHERE table_schem = 'alice_fs'", "VALUES 'shared_t', 'shared_v'");
+        // a hidden name its caller may create: the owner of a schema names a table their listings will hide
+        assertUpdate(ALICE, "CREATE TABLE memory.alice_fs.created_hidden (id bigint)");
+        assertUpdate(ALICE, "DROP TABLE memory.alice_fs.created_hidden");
     }
 
     private void assertSameDenial(String statement, String existingName, String missingName)
@@ -214,15 +275,28 @@ public class TestHiddenNamesWithFileBasedSystemAccessControl
         return message.replace(name, "<name>").replace(name.split("\\.")[0], "<catalog>");
     }
 
+    private void assertSameSessionDenial(Function<String, Session> sessionFor)
+    {
+        String existing = normalize(failureMessage(sessionFor.apply("private_alice"), "SELECT 1"), "private_alice");
+        String missing = normalize(failureMessage(sessionFor.apply("missing_catalog"), "SELECT 1"), "missing_catalog");
+        assertThat(missing).isEqualTo(existing);
+        assertThat(existing).startsWith("Access Denied: ");
+    }
+
     private String failureMessage(String sql)
     {
+        return failureMessage(BOB, sql);
+    }
+
+    private String failureMessage(Session session, String sql)
+    {
         try {
-            getQueryRunner().execute(BOB, sql);
+            getQueryRunner().execute(session, sql);
         }
         catch (RuntimeException e) {
             return e.getMessage();
         }
-        throw new AssertionError("Query succeeded for bob: " + sql);
+        throw new AssertionError("Query succeeded for " + session.getUser() + ": " + sql);
     }
 
     private static Session user(String name)

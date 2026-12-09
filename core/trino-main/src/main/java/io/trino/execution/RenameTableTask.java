@@ -30,6 +30,7 @@ import java.util.List;
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createQualifiedObjectName;
 import static io.trino.metadata.MetadataUtil.createTargetQualifiedObjectName;
+import static io.trino.security.AccessControlUtil.checkCanSeeTableOr;
 import static io.trino.security.AccessControlUtil.checkCanSeeTable;
 import static io.trino.spi.StandardErrorCode.CATALOG_NOT_FOUND;
 import static io.trino.spi.StandardErrorCode.GENERIC_USER_ERROR;
@@ -98,7 +99,7 @@ public class RenameTableTask
         TableHandle tableHandle = redirectionAwareTableHandle.tableHandle().get();
         QualifiedObjectName source = redirectionAwareTableHandle.redirectedTableName().orElse(tableName);
         QualifiedObjectName target = createTargetQualifiedObjectName(source, statement.getTarget());
-        checkCanSeeTable(accessControl, session.toSecurityContext(), target);
+        checkCanSeeTableOr(accessControl, session.toSecurityContext(), target, () -> accessControl.checkCanRenameTable(session.toSecurityContext(), source, target));
         if (metadata.getCatalogHandle(session, target.catalogName()).isEmpty()) {
             throw semanticException(CATALOG_NOT_FOUND, statement, "Target catalog '%s' not found", target.catalogName());
         }

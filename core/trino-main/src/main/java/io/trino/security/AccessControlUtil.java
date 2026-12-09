@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.List;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.trino.spi.security.AccessDeniedException.denyCatalogAccess;
 
 public final class AccessControlUtil
 {
@@ -73,22 +74,51 @@ public final class AccessControlUtil
      */
     public static void checkCanSeeTable(AccessControl accessControl, SecurityContext context, QualifiedObjectName name)
     {
-        if (accessControl.filterTables(context, name.catalogName(), ImmutableSet.of(name.asSchemaTableName())).isEmpty()) {
-            throw new AccessDeniedException("Cannot access table " + name);
+        if (!canSeeTable(accessControl, context, name)) {
+            throw new AccessDeniedException("Cannot access table: " + name);
+        }
+    }
+
+    /**
+     * For a statement whose permission depends only on the name (create, drop, rename): a caller who
+     * holds that permission may name an object their listings hide, as Trino allows. Anyone else gets
+     * that permission's denial before the lookup, whether the name exists or not.
+     */
+    public static void checkCanSeeTableOr(AccessControl accessControl, SecurityContext context, QualifiedObjectName name, Runnable permissionCheck)
+    {
+        if (!canSeeTable(accessControl, context, name)) {
+            permissionCheck.run();
         }
     }
 
     public static void checkCanSeeSchema(AccessControl accessControl, SecurityContext context, CatalogSchemaName name)
     {
-        if (accessControl.filterSchemas(context, name.getCatalogName(), ImmutableSet.of(name.getSchemaName())).isEmpty()) {
-            throw new AccessDeniedException("Cannot access schema " + name);
+        if (!canSeeSchema(accessControl, context, name)) {
+            throw new AccessDeniedException("Cannot access schema: " + name);
+        }
+    }
+
+    public static void checkCanSeeSchemaOr(AccessControl accessControl, SecurityContext context, CatalogSchemaName name, Runnable permissionCheck)
+    {
+        if (!canSeeSchema(accessControl, context, name)) {
+            permissionCheck.run();
         }
     }
 
     public static void checkCanSeeCatalog(AccessControl accessControl, SecurityContext context, String catalogName)
     {
         if (accessControl.filterCatalogs(context, ImmutableSet.of(catalogName)).isEmpty()) {
-            throw new AccessDeniedException("Cannot access catalog " + catalogName);
+            denyCatalogAccess(catalogName);
         }
+    }
+
+    private static boolean canSeeTable(AccessControl accessControl, SecurityContext context, QualifiedObjectName name)
+    {
+        return !accessControl.filterTables(context, name.catalogName(), ImmutableSet.of(name.asSchemaTableName())).isEmpty();
+    }
+
+    private static boolean canSeeSchema(AccessControl accessControl, SecurityContext context, CatalogSchemaName name)
+    {
+        return !accessControl.filterSchemas(context, name.getCatalogName(), ImmutableSet.of(name.getSchemaName())).isEmpty();
     }
 }

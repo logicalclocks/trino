@@ -29,7 +29,7 @@ import java.util.Optional;
 
 import static com.google.common.util.concurrent.Futures.immediateVoidFuture;
 import static io.trino.metadata.MetadataUtil.createCatalogSchemaName;
-import static io.trino.security.AccessControlUtil.checkCanSeeSchema;
+import static io.trino.security.AccessControlUtil.checkCanSeeSchemaOr;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_EMPTY;
 import static io.trino.spi.StandardErrorCode.SCHEMA_NOT_FOUND;
 import static io.trino.sql.analyzer.SemanticExceptions.semanticException;
@@ -63,7 +63,7 @@ public class DropSchemaTask
     {
         Session session = stateMachine.getSession();
         CatalogSchemaName schema = createCatalogSchemaName(session, statement, Optional.of(statement.getSchemaName()));
-        checkCanSeeSchema(accessControl, session.toSecurityContext(), schema);
+        checkCanSeeSchemaOr(accessControl, session.toSecurityContext(), schema, () -> accessControl.checkCanDropSchema(session.toSecurityContext(), schema));
 
         if (!metadata.schemaExists(session, schema)) {
             if (!statement.isExists()) {
